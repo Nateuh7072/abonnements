@@ -36,7 +36,8 @@ export const command = `curl -s -H "Accept: application/vnd.github+json" https:/
 const COLORS = { c1: "#3446c9", c2: "#d0482f", c3: "#13896f", c4: "#b0791a", c5: "#8a3fb8", c6: "#2a7fb8" };
 const CYCLE_MONTHS = { monthly: 1, quarterly: 3, yearly: 12 };
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-const eur = (n) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+let CURRENCY = "EUR";
+const eur = (n) => { try { return n.toLocaleString("fr-FR", { style: "currency", currency: CURRENCY }); } catch (e) { return n.toFixed(2) + " " + CURRENCY; } };
 const parse = (s) => { if (!s) return null; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
 const addMonthsClamped = (start, k) => {
@@ -60,7 +61,7 @@ let last = null; // garde les dernières données si on est hors ligne
 
 export const render = ({ output }) => {
   let subs = null;
-  try { subs = JSON.parse(JSON.parse(output).files["abonnements.json"].content).subs; last = subs; } catch (e) { subs = last; }
+  try { const d = JSON.parse(JSON.parse(output).files["abonnements.json"].content); subs = d.subs; last = subs; if (d.settings && d.settings.currency) CURRENCY = d.settings.currency; } catch (e) { subs = last; }
   if (!subs) return <div><div className="head">Abonnements</div><div className="muted">Données injoignables. Vérifiez GIST_ID et la connexion.</div></div>;
 
   const t = today();

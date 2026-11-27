@@ -22,7 +22,8 @@ const MUTED = Color.dynamic(new Color("#5d6677"), new Color("#9aa3b5"));
 const ACCENT = Color.dynamic(new Color("#3446c9"), new Color("#8d9bff"));
 const subColor = (s) => Color.dynamic(new Color(COLORS[s.color] || COLORS.c1), new Color(COLORS_DARK[s.color] || COLORS_DARK.c1));
 
-const eur = (n) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+let CURRENCY = "EUR"; // remplacé par la devise choisie dans les Réglages de l'app
+const eur = (n) => { try { return n.toLocaleString("fr-FR", { style: "currency", currency: CURRENCY }); } catch (e) { return n.toFixed(2) + " " + CURRENCY; } };
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MONTHS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const short = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -63,9 +64,10 @@ async function loadSubs() {
     if (!f) throw new Error(g.message || "Fichier introuvable");
     const data = JSON.parse(f.content);
     fm.writeString(cache, JSON.stringify(data));
+    if (data.settings && data.settings.currency) CURRENCY = data.settings.currency;
     return { subs: data.subs || [], offline: false };
   } catch (e) {
-    if (fm.fileExists(cache)) return { subs: JSON.parse(fm.readString(cache)).subs || [], offline: true };
+    if (fm.fileExists(cache)) { const c = JSON.parse(fm.readString(cache)); if (c.settings && c.settings.currency) CURRENCY = c.settings.currency; return { subs: c.subs || [], offline: true }; }
     return { subs: null, error: String(e.message || e) };
   }
 }

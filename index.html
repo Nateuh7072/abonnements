@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes abonnements</title>
+<meta name="description" content="Suivi des abonnements payants : prix, calendrier des prélèvements et total dépensé.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Abonnements">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161f" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout : bandeau de chiffres clés, puis calendrier du mois (gauche) et liste des abonnements (droite) ; une colonne sur mobile. */
+:root {
+  --bg: #f3f4f7; --surface: #ffffff; --ink: #18202e; --muted: #5d6677; --line: #dfe2ea;
+  --accent: #3446c9; --accent-soft: #e6e9fb; --today: #fff4d6; --danger: #b4262c;
+  --c1: #3446c9; --c2: #d0482f; --c3: #13896f; --c4: #b0791a; --c5: #8a3fb8; --c6: #2a7fb8;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --f-num: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #12161f; --surface: #1a1f2b; --ink: #e8ebf2; --muted: #9aa3b5; --line: #2b3242;
+  --accent: #8d9bff; --accent-soft: #252c4a; --today: #3a3220; --danger: #ff7b7f;
+  --c1: #8d9bff; --c2: #ff8a70; --c3: #4fd1ad; --c4: #e8b552; --c5: #c890f0; --c6: #6cbdf0;
+  color-scheme: dark; } }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 24px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 24px; }
+h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: 2rem; font-weight: 700; }
+h2 { font-size: 1.25rem; font-weight: 700; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+.label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+header p { margin: 4px 0 0; color: var(--muted); }
+.head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sync { font-size: 0.8rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 4px; }
+.sync::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.sync.ok::before { background: var(--c3); }
+.sync.warn::before { background: var(--c4); }
+
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 8px 14px; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.primary:hover { filter: brightness(1.08); }
+.ghost { border-color: transparent; background: transparent; }
+
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.stat { background: var(--surface); padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.stat .v { font-family: var(--f-display); font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 0.82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.month-nav { display: flex; align-items: center; gap: 4px; }
+.month-nav button { padding: 6px 10px; }
+#monthTitle { text-transform: capitalize; min-width: 0; }
+
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.dow { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); text-align: center; padding-bottom: 2px; font-weight: 600; }
+.day { min-height: 92px; border: 1px solid var(--line); border-radius: 8px; padding: 5px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.day.out { opacity: 0.35; }
+.day.today { background: var(--today); }
+.day .d { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.day.today .d { color: var(--ink); font-weight: 700; }
+.chip { font-size: 0.72rem; border-radius: 5px; padding: 2px 5px; color: var(--ink); background: var(--accent-soft); border-left: 3px solid var(--chip, var(--accent)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dots { display: none; gap: 3px; flex-wrap: wrap; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--chip, var(--accent)); }
+
+.month-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 12px; gap: 8px; }
+.month-total strong { font-family: var(--f-display); font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.paylist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.paylist li { display: grid; grid-template-columns: 4.2em 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 0.9rem; }
+.paylist li:last-child { border-bottom: 0; }
+.paylist .when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.paylist .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paylist .past { opacity: 0.6; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--chip, var(--accent)); }
+
+.subs { display: flex; flex-direction: column; gap: 8px; }
+.sub { all: unset; cursor: pointer; display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.sub:hover { border-color: var(--accent); }
+.sub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sub .bar { border-radius: 4px; background: var(--chip, var(--accent)); }
+.sub .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub .m { font-size: 0.8rem; color: var(--muted); }
+.sub .r { text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.sub .spent { font-family: var(--f-num); font-weight: 500; font-variant-numeric: tabular-nums; }
+.tag { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+.sub.ended { opacity: 0.6; }
+
+.empty { text-align: center; padding: 22px 8px; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.empty p { margin: 0; max-width: 34ch; }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 0; width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
+form, .dlg-body { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field label, .field .flabel { font-size: 0.82rem; font-weight: 600; }
+.field small, .hint { color: var(--muted); font-size: 0.78rem; margin: 0; }
+input, select, textarea { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; min-width: 0; }
+textarea { font-family: var(--f-num); font-size: 0.78rem; min-height: 90px; resize: vertical; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatches label { width: 28px; height: 28px; border-radius: 50%; background: var(--sw); cursor: pointer; position: relative; }
+.swatches input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.swatches label:has(input:checked) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.actions { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.actions div { display: flex; gap: 8px; }
+.danger { color: var(--danger); }
+.danger.armed { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+.err { color: var(--danger); font-size: 0.85rem; margin: 0; }
+.ok-msg { color: var(--c3); font-size: 0.85rem; margin: 0; }
+.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.idbox { font-family: var(--f-num); font-size: 0.8rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; word-break: break-all; user-select: all; }
+
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  h1 { font-size: 1.6rem; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat .v { font-size: 1.3rem; }
+  .day { min-height: 48px; padding: 4px; }
+  .day .chip { display: none; }
+  .dots { display: flex; }
+  .panel { padding: 14px; }
+  .row2 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Mes abonnements</h1>
+      <p>Ce que vous payez, quand ça tombe, et combien chaque abonnement vous a coûté.</p>
+    </div>
+    <div class="head-actions">
+      <button class="sync" id="sync" type="button" title="Réglages de synchronisation">Sur cet appareil</button>
+      <button id="settingsBtn" type="button">Réglages</button>
+      <button class="primary" id="addBtn" type="button">+ Ajouter</button>
+    </div>
+  </header>
+
+  <section class="stats" aria-label="Résumé">
+    <div class="stat"><span class="label">Par mois</span><span class="v" id="stMonth">–</span><span class="s" id="stMonthS">abonnements actifs</span></div>
+    <div class="stat"><span class="label">Par an</span><span class="v" id="stYear">–</span><span class="s">au rythme actuel</span></div>
+    <div class="stat"><span class="label">Dépensé au total</span><span class="v" id="stTotal">–</span><span class="s">depuis le premier paiement</span></div>
+    <div class="stat"><span class="label">Prochain prélèvement</span><span class="v" id="stNext">–</span><span class="s" id="stNextS">&nbsp;</span></div>
+  </section>
+
+  <div class="main">
+    <section class="panel" aria-labelledby="monthTitle">
+      <div class="panel-head">
+        <h2 id="monthTitle">Calendrier</h2>
+        <div class="month-nav">
+          <button type="button" id="prev" aria-label="Mois précédent">‹</button>
+          <button type="button" id="todayBtn">Aujourd’hui</button>
+          <button type="button" id="next" aria-label="Mois suivant">›</button>
+        </div>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="month-total"><span class="label" id="monthTotalLabel">Total du mois</span><strong id="monthTotal">0 €</strong></div>
+      <ul class="paylist" id="paylist"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="subsTitle">
+      <div class="panel-head">
+        <h2 id="subsTitle">Abonnements</h2>
+        <span class="label" id="subsCount"></span>
+      </div>
+      <div class="subs" id="subs"></div>
+    </section>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form id="form" novalidate>
+    <h2 id="dlgTitle">Nouvel abonnement</h2>
+    <div class="field">
+      <label for="fName">Nom</label>
+      <input id="fName" required maxlength="60" placeholder="ex. Netflix, salle de sport…" autocomplete="off">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="fPrice">Prix (€)</label>
+        <input id="fPrice" inputmode="decimal" required placeholder="9,99" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="fCycle">Fréquence</label>
+        <select id="fCycle">
+          <option value="monthly">Mensuel</option>
+          <option value="yearly">Annuel</option>
+          <option value="weekly">Hebdomadaire</option>
+          <option value="quarterly">Trimestriel</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="fStart">Premier paiement</label>
+        <input id="fStart" type="date" required>
+        <small>Fixe le jour de prélèvement.</small>
+      </div>
+      <div class="field">
+        <label for="fEnd">Résilié le (facultatif)</label>
+        <input id="fEnd" type="date">
+      </div>
+    </div>
+    <div class="field">
+      <span class="flabel">Couleur</span>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <p class="err" id="fErr" hidden></p>
+    <div class="actions">
+      <button type="button" class="danger" id="delBtn" hidden>Supprimer</button>
+      <div style="margin-left:auto">
+        <button type="button" class="ghost" id="cancelBtn">Annuler</button>
+        <button type="submit" class="primary">Enregistrer</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <div class="dlg-body">
+    <h2>Réglages</h2>
+    <p class="hint">La synchronisation garde la même liste sur l’iPhone et le Mac, et alimente les widgets. Elle utilise un Gist secret de votre compte GitHub.</p>
+    <div class="field">
+      <label for="sToken">Jeton GitHub (droit « gist » uniquement)</label>
+      <input id="sToken" type="password" autocomplete="off" placeholder="ghp_…">
+      <small>Reste sur cet appareil. Il n’est jamais envoyé ailleurs qu’à GitHub.</small>
+    </div>
+    <div class="field">
+      <label for="sGist">Identifiant du Gist (rempli automatiquement)</label>
+      <input id="sGist" autocomplete="off" placeholder="laissez vide la première fois">
+    </div>
+    <p class="err" id="sErr" hidden></p>
+    <p class="ok-msg" id="sOk" hidden></p>
+    <div class="actions">
+      <button type="button" class="danger" id="sDisconnect">Désactiver</button>
+      <div><button type="button" class="primary" id="sConnect">Connecter</button></div>
+    </div>
+    <div id="widgetInfo" hidden class="field">
+      <span class="flabel">À copier dans les widgets</span>
+      <div class="idbox" id="gistIdBox"></div>
+      <button type="button" id="copyId">Copier l’identifiant</button>
+    </div>
+    <hr class="sep">
+    <div class="field">
+      <label for="ioBox">Sauvegarde (texte JSON)</label>
+      <textarea id="ioBox" spellcheck="false" placeholder="Collez ici une sauvegarde pour l’importer"></textarea>
+      <div class="actions" style="justify-content:flex-start">
+        <button type="button" id="exportBtn">Afficher mes données</button>
+        <button type="button" id="importBtn">Importer le texte collé</button>
+      </div>
+      <p class="hint" id="ioMsg"></p>
+    </div>
+    <div class="actions"><span></span><div><button type="button" id="sClose">Fermer</button></div></div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const COLORS = ["c1", "c2", "c3", "c4", "c5", "c6"];
+  const CYCLE_LABEL = { monthly: "/ mois", yearly: "/ an", weekly: "/ semaine", quarterly: "/ trimestre" };
+  const CYCLE_MONTHS = { monthly: 1, quarterly: 3, yearly: 12 };
+  const FILE = "abonnements.json";
+  const eur = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+  const monthFmt = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" });
+  const shortFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
+  const longFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const $ = (id) => document.getElementById(id);
+
+  let subs = [];
+  let view = new Date(); view = new Date(view.getFullYear(), view.getMonth(), 1);
+  let editingId = null;
+
+  // ---------- dates ----------
+  const parse = (s) => { if (!s) return null; const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+  const addMonthsClamped = (start, k) => {
+    const y = start.getFullYear(), m = start.getMonth() + k;
+    const last = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(start.getDate(), last));
+  };
+  function occurrences(sub, from, to) {
+    const start = parse(sub.start); if (!start) return [];
+    const end = parse(sub.end);
+    const limit = end && end < to ? end : to;
+    const out = [];
+    for (let k = 0; k < 5000; k++) {
+      const d = sub.cycle === "weekly"
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7 * k)
+        : addMonthsClamped(start, k * (CYCLE_MONTHS[sub.cycle] || 1));
+      if (d > limit) break;
+      if (d >= from) out.push(d);
+    }
+    return out;
+  }
+  const isActive = (s) => { const e = parse(s.end); return !e || e >= today(); };
+  const monthlyEq = (s) => s.cycle === "weekly" ? s.price * 52 / 12 : s.price / (CYCLE_MONTHS[s.cycle] || 1);
+  const paidCount = (s) => occurrences(s, new Date(1900, 0, 1), today()).length;
+  const nextPay = (s) => { const t = today(); return occurrences(s, t, new Date(t.getFullYear() + 2, t.getMonth(), t.getDate()))[0] || null; };
+
+  // ---------- stockage local + synchro Gist ----------
+  const LS = { data: "abonnements.v1", token: "abonnements.token", gist: "abonnements.gist" };
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+  const clean = (d) => ({ id: String(d.id || ""), name: String(d.name || "Sans nom").slice(0, 60), price: Number(d.price) || 0,
+    cycle: CYCLE_LABEL[d.cycle] ? d.cycle : "monthly",
+    start: /^\d{4}-\d{2}-\d{2}$/.test(d.start) ? d.start : "", end: /^\d{4}-\d{2}-\d{2}$/.test(d.end || "") ? d.end : "",
+    color: COLORS.includes(d.color) ? d.color : "c1", example: !!d.example });
+  const readLocal = () => { try { return (JSON.parse(lsGet(LS.data) || "[]") || []).map(clean).filter((s) => s.id); } catch { return []; } };
+  const writeLocal = () => lsSet(LS.data, JSON.stringify(subs));
+
+  const gh = (path, opts = {}) => fetch("https://api.github.com" + path, {
+    ...opts, cache: "no-store",
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + lsGet(LS.token), ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+  }).then(async (r) => { if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; } return r.json(); });
+  const payload = () => JSON.stringify({ version: 1, updated: new Date().toISOString(), subs }, null, 1);
+  const syncOn = () => !!(lsGet(LS.token) && lsGet(LS.gist));
+
+  const setSync = (txt, cls) => { const s = $("sync"); s.textContent = txt; s.className = "sync" + (cls ? " " + cls : ""); };
+  const showSyncState = () => setSync(syncOn() ? "Synchronisé" : "Sur cet appareil uniquement", syncOn() ? "ok" : "");
+
+  async function pull() {
+    if (!syncOn()) return showSyncState();
+    setSync("Synchronisation…");
+    try {
+      const g = await gh("/gists/" + lsGet(LS.gist));
+      const f = g.files && g.files[FILE];
+      let text = f ? f.content : "";
+      if (f && f.truncated) text = await (await fetch(f.raw_url, { cache: "no-store" })).text();
+      const data = text ? JSON.parse(text) : { subs: [] };
+      subs = (data.subs || []).map(clean).filter((s) => s.id);
+      writeLocal(); render(); showSyncState();
+    } catch (e) {
+      setSync(e.status === 401 ? "Jeton refusé · voir Réglages" : "Hors ligne · copie locale", "warn");
+    }
+  }
+  let pushTimer = null, pushing = Promise.resolve();
+  function push() {
+    if (!syncOn()) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => {
+      pushing = pushing.then(async () => {
+        setSync("Envoi…");
+        try { await gh("/gists/" + lsGet(LS.gist), { method: "PATCH", body: JSON.stringify({ files: { [FILE]: { content: payload() } } }) }); showSyncState(); }
+        catch (e) { setSync("Non envoyé · réessai à la prochaine modification", "warn"); }
+      });
+    }, 600);
+  }
+  function commit() { writeLocal(); render(); push(); }
+
+  // ---------- rendu ----------
+  function h(tag, props = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") el.className = v;
+      else if (k === "style") el.setAttribute("style", v);
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null) el.append(c);
+    return el;
+  }
+  const chipVar = (s) => `--chip: var(--${COLORS.includes(s.color) ? s.color : "c1"})`;
+  function render() { renderStats(); renderCalendar(); renderSubs(); }
+
+  function renderStats() {
+    const act = subs.filter(isActive);
+    const m = act.reduce((a, s) => a + monthlyEq(s), 0);
+    $("stMonth").textContent = eur.format(m);
+    $("stMonthS").textContent = `${act.length} abonnement${act.length > 1 ? "s" : ""} actif${act.length > 1 ? "s" : ""}`;
+    $("stYear").textContent = eur.format(m * 12);
+    $("stTotal").textContent = eur.format(subs.reduce((a, s) => a + paidCount(s) * s.price, 0));
+    let best = null;
+    for (const s of act) { const n = nextPay(s); if (n && (!best || n < best.d)) best = { d: n, s }; }
+    if (best) {
+      const days = Math.round((best.d - today()) / 86400000);
+      $("stNext").textContent = shortFmt.format(best.d);
+      $("stNextS").textContent = `${best.s.name} · ${eur.format(best.s.price)} · ${days === 0 ? "aujourd’hui" : days === 1 ? "demain" : "dans " + days + " jours"}`;
+    } else { $("stNext").textContent = "–"; $("stNextS").textContent = "aucun prévu"; }
+  }
+
+  function renderCalendar() {
+    $("monthTitle").textContent = monthFmt.format(view);
+    $("monthTotalLabel").textContent = `Total ${monthFmt.format(view)}`;
+    const cal = $("cal"); cal.replaceChildren();
+    ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].forEach((d) => cal.append(h("div", { class: "dow" }, d)));
+    const first = new Date(view.getFullYear(), view.getMonth(), 1);
+    const lastDay = new Date(view.getFullYear(), view.getMonth() + 1, 0);
+    const lead = (first.getDay() + 6) % 7;
+    const gridStart = new Date(first.getFullYear(), first.getMonth(), 1 - lead);
+    const cells = Math.ceil((lead + lastDay.getDate()) / 7) * 7;
+    const gridEnd = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + cells - 1);
+    const byDay = new Map();
+    for (const s of subs) for (const d of occurrences(s, gridStart, gridEnd)) {
+      const k = iso(d); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(s);
+    }
+    const tIso = iso(today());
+    for (let i = 0; i < cells; i++) {
+      const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      const k = iso(d), list = byDay.get(k) || [];
+      const cls = ["day"]; if (d.getMonth() !== view.getMonth()) cls.push("out"); if (k === tIso) cls.push("today");
+      const label = longFmt.format(d) + (list.length ? " : " + list.map((s) => `${s.name} ${eur.format(s.price)}`).join(", ") : "");
+      cal.append(h("div", { class: cls.join(" "), "aria-label": label, title: label },
+        h("span", { class: "d" }, String(d.getDate())),
+        list.map((s) => h("span", { class: "chip", style: chipVar(s) }, `${s.name} · ${eur.format(s.price)}`)),
+        list.length ? h("span", { class: "dots" }, list.map((s) => h("i", { style: chipVar(s) }))) : null));
+    }
+    const pays = [];
+    for (const s of subs) for (const d of occurrences(s, first, lastDay)) pays.push({ d, s });
+    pays.sort((a, b) => a.d - b.d || a.s.name.localeCompare(b.s.name));
+    $("monthTotal").textContent = eur.format(pays.reduce((a, p) => a + p.s.price, 0));
+    const ul = $("paylist"); ul.replaceChildren();
+    if (!pays.length) ul.append(h("li", { style: "grid-template-columns:1fr;color:var(--muted)" }, "Aucun prélèvement ce mois-ci."));
+    const t = today();
+    for (const p of pays) ul.append(h("li", { class: p.d < t ? "past" : "" },
+      h("span", { class: "when" }, shortFmt.format(p.d)), h("span", { class: "dot", style: chipVar(p.s) }),
+      h("span", { class: "name" }, p.s.name), h("span", { class: "num" }, eur.format(p.s.price))));
+  }
+
+  function renderSubs() {
+    const box = $("subs"); box.replaceChildren();
+    $("subsCount").textContent = subs.length ? `${subs.length}` : "";
+    if (!subs.length) {
+      box.append(h("div", { class: "empty" },
+        h("p", {}, "Aucun abonnement pour l’instant. Ajoutez le premier : son prix, sa fréquence et la date du premier paiement suffisent."),
+        h("button", { class: "primary", type: "button", onclick: () => openForm() }, "+ Ajouter un abonnement"),
+        h("button", { class: "ghost", type: "button", onclick: loadExamples }, "Ou charger 4 exemples pour essayer")));
+      return;
+    }
+    const sorted = [...subs].sort((a, b) => (isActive(b) - isActive(a)) || paidCount(b) * b.price - paidCount(a) * a.price);
+    for (const s of sorted) {
+      const n = nextPay(s), active = isActive(s), count = paidCount(s), since = parse(s.start);
+      box.append(h("button", { class: "sub" + (active ? "" : " ended"), type: "button", style: chipVar(s), onclick: () => openForm(s), "aria-label": `Modifier ${s.name}` },
+        h("span", { class: "bar" }),
+        h("span", { style: "min-width:0;display:flex;flex-direction:column;gap:2px" },
+          h("span", { class: "t" }, s.name, s.example ? h("span", { class: "tag" }, "exemple") : null),
+          h("span", { class: "m num" }, `${eur.format(s.price)} ${CYCLE_LABEL[s.cycle] || ""}`),
+          h("span", { class: "m" }, active ? (n ? `Prochain : ${longFmt.format(n)}` : "") : `Résilié le ${shortFmt.format(parse(s.end))} ${parse(s.end).getFullYear()}`)),
+        h("span", { class: "r" },
+          h("span", { class: "spent" }, eur.format(count * s.price)),
+          h("span", { class: "m" }, `${count} paiement${count > 1 ? "s" : ""}`),
+          h("span", { class: "m" }, since ? `depuis ${shortFmt.format(since)} ${since.getFullYear()}` : ""))));
+    }
+  }
+
+  // ---------- formulaire ----------
+  COLORS.forEach((c, i) => $("swatches").append(h("label", { style: `--sw: var(--${c})`, title: `Couleur ${i + 1}` },
+    h("input", { type: "radio", name: "color", value: c, id: "sw-" + c, "aria-label": `Couleur ${i + 1}` }))));
+
+  function openForm(s) {
+    editingId = s ? s.id : null;
+    $("dlgTitle").textContent = s ? "Modifier l’abonnement" : "Nouvel abonnement";
+    $("fName").value = s ? s.name : "";
+    $("fPrice").value = s ? String(s.price).replace(".", ",") : "";
+    $("fCycle").value = s ? s.cycle : "monthly";
+    $("fStart").value = s ? s.start : iso(today());
+    $("fEnd").value = s && s.end ? s.end : "";
+    ($("sw-" + (s ? s.color : COLORS[subs.length % COLORS.length])) || $("sw-c1")).checked = true;
+    $("delBtn").hidden = !s; $("delBtn").classList.remove("armed"); $("delBtn").textContent = "Supprimer";
+    $("fErr").hidden = true;
+    $("dlg").showModal();
+  }
+  $("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = $("fName").value.trim();
+    const price = Number($("fPrice").value.replace(/\s/g, "").replace(",", "."));
+    const start = $("fStart").value, end = $("fEnd").value;
+    const err = (m) => { $("fErr").textContent = m; $("fErr").hidden = false; };
+    if (!name) return err("Indiquez le nom de l’abonnement.");
+    if (!isFinite(price) || price <= 0) return err("Indiquez un prix positif, par exemple 9,99.");
+    if (!start) return err("Indiquez la date du premier paiement.");
+    if (end && end < start) return err("La date de résiliation doit être après le premier paiement.");
+    const sub = clean({ id: editingId || "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name, price: Math.round(price * 100) / 100, cycle: $("fCycle").value, start, end,
+      color: (document.querySelector('input[name="color"]:checked') || {}).value, example: false });
+    subs = subs.filter((x) => x.id !== sub.id).concat(sub);
+    commit(); $("dlg").close();
+  });
+  $("cancelBtn").addEventListener("click", () => $("dlg").close());
+  $("delBtn").addEventListener("click", () => {
+    const b = $("delBtn");
+    if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmer la suppression"; return; }
+    subs = subs.filter((x) => x.id !== editingId); commit(); $("dlg").close();
+  });
+  function loadExamples() {
+    subs = [
+      { name: "Netflix", price: 13.49, cycle: "monthly", start: "2024-03-12", color: "c2" },
+      { name: "Spotify", price: 11.12, cycle: "monthly", start: "2023-09-05", color: "c3" },
+      { name: "iCloud+ 200 Go", price: 2.99, cycle: "monthly", start: "2022-01-28", color: "c6" },
+      { name: "Amazon Prime", price: 69.9, cycle: "yearly", start: "2025-02-17", color: "c4" },
+    ].map((e, i) => clean({ id: "ex" + i, example: true, ...e }));
+    commit();
+  }
+
+  // ---------- réglages ----------
+  const sMsg = (ok, txt) => { $("sErr").hidden = ok; $("sOk").hidden = !ok; $(ok ? "sOk" : "sErr").textContent = txt; };
+  function openSettings() {
+    $("sToken").value = lsGet(LS.token) || ""; $("sGist").value = lsGet(LS.gist) || "";
+    $("sErr").hidden = $("sOk").hidden = true; $("ioMsg").textContent = "";
+    $("widgetInfo").hidden = !syncOn(); $("gistIdBox").textContent = lsGet(LS.gist) || "";
+    $("sDisconnect").hidden = !syncOn();
+    $("settings").showModal();
+  }
+  $("sConnect").addEventListener("click", async () => {
+    const token = $("sToken").value.trim(); let gist = $("sGist").value.trim();
+    if (!token) return sMsg(false, "Collez d’abord votre jeton GitHub.");
+    lsSet(LS.token, token);
+    try {
+      if (!gist) {
+        // Cherche un Gist existant (autre appareil déjà configuré), sinon en crée un.
+        const list = await gh("/gists?per_page=100");
+        const found = list.find((g) => g.files && g.files[FILE]);
+        if (found) { gist = found.id; lsSet(LS.gist, gist); await pull(); sMsg(true, "Gist existant retrouvé : vos données ont été chargées."); }
+        else {
+          const g = await gh("/gists", { method: "POST", body: JSON.stringify({ description: "Mes abonnements (données de l’app)", public: false, files: { [FILE]: { content: payload() } } }) });
+          gist = g.id; lsSet(LS.gist, gist); sMsg(true, "Synchronisation créée. Vos abonnements actuels y ont été envoyés.");
+        }
+      } else { lsSet(LS.gist, gist); await gh("/gists/" + gist); await pull(); sMsg(true, "Connecté. Données chargées depuis le Gist."); }
+      $("widgetInfo").hidden = false; $("gistIdBox").textContent = gist; $("sGist").value = gist; $("sDisconnect").hidden = false;
+      showSyncState();
+    } catch (e) {
+      lsSet(LS.gist, null);
+      sMsg(false, e.status === 401 ? "GitHub refuse ce jeton. Vérifiez qu’il est copié en entier et qu’il a le droit « gist »."
+        : e.status === 404 ? "Ce Gist est introuvable. Laissez le champ vide pour le retrouver automatiquement."
+        : "Impossible de joindre GitHub. Vérifiez la connexion internet.");
+      showSyncState();
+    }
+  });
+  $("sDisconnect").addEventListener("click", () => {
+    lsSet(LS.token, null); lsSet(LS.gist, null); $("sToken").value = ""; $("sGist").value = "";
+    $("widgetInfo").hidden = true; $("sDisconnect").hidden = true; sMsg(true, "Synchronisation désactivée sur cet appareil. Vos données restent ici.");
+    showSyncState();
+  });
+  $("copyId").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(lsGet(LS.gist) || ""); $("copyId").textContent = "Copié"; }
+    catch { const r = document.createRange(); r.selectNodeContents($("gistIdBox")); getSelection().removeAllRanges(); getSelection().addRange(r); }
+  });
+  $("exportBtn").addEventListener("click", () => { $("ioBox").value = JSON.stringify({ version: 1, subs }, null, 1); $("ioBox").select(); $("ioMsg").textContent = "Copiez ce texte pour le garder en lieu sûr."; });
+  $("importBtn").addEventListener("click", () => {
+    try {
+      const d = JSON.parse($("ioBox").value); const arr = Array.isArray(d) ? d : d.subs;
+      if (!Array.isArray(arr)) throw 0;
+      const inc = arr.map(clean).filter((s) => s.id && s.start);
+      const ids = new Set(inc.map((s) => s.id));
+      subs = subs.filter((s) => !ids.has(s.id)).concat(inc); commit();
+      $("ioMsg").textContent = `${inc.length} abonnement(s) importé(s).`;
+    } catch { $("ioMsg").textContent = "Ce texte n’est pas une sauvegarde valide."; }
+  });
+  $("settingsBtn").addEventListener("click", openSettings);
+  $("sync").addEventListener("click", openSettings);
+  $("sClose").addEventListener("click", () => $("settings").close());
+
+  $("addBtn").addEventListener("click", () => openForm());
+  $("prev").addEventListener("click", () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderCalendar(); });
+  $("next").addEventListener("click", () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderCalendar(); });
+  $("todayBtn").addEventListener("click", () => { const t = today(); view = new Date(t.getFullYear(), t.getMonth(), 1); renderCalendar(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); pull(); } });
+
+  subs = readLocal(); render(); pull();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>

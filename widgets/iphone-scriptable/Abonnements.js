@@ -9,7 +9,7 @@
 // 3. Ajoutez un widget Scriptable sur l'écran d'accueil et choisissez ce script.
 
 const GIST_ID = "COLLEZ_ICI_L_IDENTIFIANT_DU_GIST";        // Réglages de l'app > « À copier dans les widgets »
-const APP_URL = "https://VOTRE-PSEUDO.github.io/abonnements/"; // ouvert quand on touche le widget
+const APP_URL = "https://nateuh7072.github.io/abonnements/"; // ouvert quand on touche le widget
 
 // ---------------------------------------------------------------------------
 const FILE = "abonnements.json";

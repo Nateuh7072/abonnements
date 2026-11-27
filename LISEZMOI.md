@@ -1,4 +1,4 @@
-# Mes abonnements : installation et mises à jour
+# Subwise : installation et mises à jour
 
 Tout est gratuit. Il vous faut un compte GitHub (gratuit) et, pour le widget iPhone, l'app Scriptable (gratuite).
 

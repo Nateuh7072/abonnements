@@ -1,9 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#3446c9"/>
-  <rect x="96" y="120" width="320" height="292" rx="36" fill="#ffffff"/>
-  <rect x="96" y="120" width="320" height="76" rx="36" fill="#e6e9fb"/>
-  <rect x="96" y="160" width="320" height="36" fill="#e6e9fb"/>
-  <rect x="160" y="92" width="28" height="70" rx="14" fill="#18202e"/>
-  <rect x="324" y="92" width="28" height="70" rx="14" fill="#18202e"/>
-  <text x="256" y="350" font-family="Helvetica Neue, Arial, sans-serif" font-size="150" font-weight="700" text-anchor="middle" fill="#3446c9">€</text>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4b5df2"/>
+      <stop offset="1" stop-color="#2733a6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- flèche circulaire : le prélèvement qui revient -->
+  <path d="M328 124.2A112 112 0 1 1 200 113" fill="none" stroke="#ffffff" stroke-width="40" stroke-linecap="round"/>
+  <path d="M234.6 93L183 83.6L217 142.4Z" fill="#ffffff" stroke="#ffffff" stroke-width="12" stroke-linejoin="round"/>
+  <!-- pastille : le paiement -->
+  <circle cx="256" cy="210" r="38" fill="#ffc94d"/>
+  <!-- nom -->
+  <text x="256" y="430" text-anchor="middle" font-family="Avenir Next, Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="800" font-size="86" letter-spacing="-1" fill="#ffffff">Subwise</text>
 </svg>

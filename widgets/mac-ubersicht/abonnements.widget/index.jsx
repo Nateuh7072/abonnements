@@ -1,4 +1,4 @@
-// Widget de bureau « Mes abonnements » pour Übersicht (macOS, gratuit).
+// Widget de bureau « Subwise » pour Übersicht (macOS, gratuit).
 // Remplacez l'identifiant ci-dessous, enregistrez : le widget se met à jour tout seul.
 
 const GIST_ID = "COLLEZ_ICI_L_IDENTIFIANT_DU_GIST";
@@ -62,7 +62,7 @@ let last = null; // garde les dernières données si on est hors ligne
 export const render = ({ output }) => {
   let subs = null;
   try { const d = JSON.parse(JSON.parse(output).files["abonnements.json"].content); subs = d.subs; last = subs; if (d.settings && d.settings.currency) CURRENCY = d.settings.currency; } catch (e) { subs = last; }
-  if (!subs) return <div><div className="head">Abonnements</div><div className="muted">Données injoignables. Vérifiez GIST_ID et la connexion.</div></div>;
+  if (!subs) return <div><div className="head">Subwise</div><div className="muted">Données injoignables. Vérifiez GIST_ID et la connexion.</div></div>;
 
   const t = today();
   const first = new Date(t.getFullYear(), t.getMonth(), 1), lastDay = new Date(t.getFullYear(), t.getMonth() + 1, 0);
@@ -75,7 +75,7 @@ export const render = ({ output }) => {
 
   return (
     <div>
-      <div className="head">Abonnements · {monthName}</div>
+      <div className="head">Subwise · {monthName}</div>
       <div className="big">
         <div><b>{eur(month)}</b><span>ce mois-ci</span></div>
         <div><b>{eur(perMonth)}</b><span>par mois en moyenne</span></div>

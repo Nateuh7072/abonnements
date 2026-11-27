@@ -1,7 +1,7 @@
 // Variables used by Scriptable.
 // icon-color: deep-blue; icon-glyph: calendar-alt;
 //
-// Widget « Mes abonnements » pour l'app gratuite Scriptable (iPhone / iPad).
+// Widget « Subwise » pour l'app gratuite Scriptable (iPhone / iPad).
 // Tailles : petit, moyen, grand, et écran verrouillé (rectangulaire / en ligne).
 //
 // 1. Remplacez les deux valeurs ci-dessous.
@@ -114,7 +114,7 @@ async function build() {
 
   if (!subs) {
     if (!fam.startsWith("accessory")) w.backgroundColor = BG;
-    text(w, "Abonnements", 13, INK, "bold");
+    text(w, "Subwise", 13, INK, "bold");
     text(w, GIST_ID.startsWith("COLLEZ") ? "Collez l’identifiant du Gist dans le script." : "Données injoignables : " + error, 11, MUTED, "regular", 4);
     return w;
   }
@@ -145,7 +145,7 @@ async function build() {
   w.backgroundColor = BG;
   w.setPadding(14, 14, 14, 14);
   const head = w.addStack(); head.centerAlignContent();
-  text(head, fam === "small" ? MONTHS_LONG[today().getMonth()] : `Abonnements · ${MONTHS_LONG[today().getMonth()]}`, 12, ACCENT, "bold");
+  text(head, fam === "small" ? MONTHS_LONG[today().getMonth()] : `Subwise · ${MONTHS_LONG[today().getMonth()]}`, 12, ACCENT, "bold");
   head.addSpacer();
   if (offline) text(head, "hors ligne", 9, MUTED);
   w.addSpacer(6);

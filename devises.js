@@ -37,7 +37,7 @@ window.CURRENCY_SYMBOLS = { GGP: "£", JEP: "£", IMP: "£", FOK: "kr", KID: "$"
 // Noms d'usage courant (îles, régions, villes, anciens noms) pour la recherche.
 window.CURRENCY_ALIASES = {
   EUR: "europe zone euro corse martinique guadeloupe guyane reunion mayotte hollande allemagne",
-  USD: "etats unis amerique usa hawai porto rico guam samoa americaines zimbabwe",
+  USD: "dollar americain etats unis amerique usa hawai porto rico guam samoa americaines zimbabwe",
   GBP: "angleterre ecosse pays de galles irlande du nord royaume uni grande bretagne londres sterling",
   XPF: "tahiti polynesie nouvelle caledonie wallis futuna nouméa papeete franc pacifique cfp",
   XOF: "franc cfa afrique de l ouest uemoa dakar abidjan",

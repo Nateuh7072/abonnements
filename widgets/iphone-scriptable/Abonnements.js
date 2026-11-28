@@ -24,6 +24,11 @@ const subColor = (s) => Color.dynamic(new Color(COLORS[s.color] || COLORS.c1), n
 
 let CURRENCY = "EUR"; // remplacé par la devise choisie dans les Réglages de l'app
 const eur = (n) => { try { return n.toLocaleString("fr-FR", { style: "currency", currency: CURRENCY }); } catch (e) { return n.toFixed(2) + " " + CURRENCY; } };
+let RATES = null; // taux de change enregistrés par l'app (base USD)
+const curOf = (s) => s.currency || CURRENCY;
+const money = (n, cur) => { const c = cur || CURRENCY; try { return n.toLocaleString("fr-FR", { style: "currency", currency: c }); } catch (e) { return n.toFixed(2) + " " + c; } };
+const price = (s) => money(s.price, curOf(s));
+const conv = (s, amt) => { const c = curOf(s); if (c === CURRENCY) return amt; const a = RATES && RATES[c], b = RATES && RATES[CURRENCY]; return a && b ? amt * b / a : 0; };
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const MONTHS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const short = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -65,9 +70,10 @@ async function loadSubs() {
     const data = JSON.parse(f.content);
     fm.writeString(cache, JSON.stringify(data));
     if (data.settings && data.settings.currency) CURRENCY = data.settings.currency;
+    RATES = (data.rates && data.rates.rates) || null;
     return { subs: data.subs || [], offline: false };
   } catch (e) {
-    if (fm.fileExists(cache)) { const c = JSON.parse(fm.readString(cache)); if (c.settings && c.settings.currency) CURRENCY = c.settings.currency; return { subs: c.subs || [], offline: true }; }
+    if (fm.fileExists(cache)) { const c = JSON.parse(fm.readString(cache)); if (c.settings && c.settings.currency) CURRENCY = c.settings.currency; RATES = (c.rates && c.rates.rates) || null; return { subs: c.subs || [], offline: true }; }
     return { subs: null, error: String(e.message || e) };
   }
 }
@@ -81,7 +87,7 @@ function upcoming(subs, n) {
 function monthTotal(subs) {
   const t = today(), first = new Date(t.getFullYear(), t.getMonth(), 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0);
   let total = 0, left = 0;
-  for (const s of subs) for (const d of occurrences(s, first, last)) { total += s.price; if (d >= t) left += s.price; }
+  for (const s of subs) for (const d of occurrences(s, first, last)) { total += conv(s, s.price); if (d >= t) left += conv(s, s.price); }
   return { total, left };
 }
 const whenLabel = (d) => {
@@ -101,7 +107,7 @@ function payRow(stack, p, size = 12) {
   const dot = row.addStack(); dot.size = new Size(8, 8); dot.cornerRadius = 4; dot.backgroundColor = subColor(p.s);
   const name = text(row, p.s.name, size, INK, "medium");
   row.addSpacer();
-  text(row, `${short(p.d)} · ${eur(p.s.price)}`, size - 1, MUTED);
+  text(row, `${short(p.d)} · ${price(p.s)}`, size - 1, MUTED);
   return row;
 }
 
@@ -119,12 +125,12 @@ async function build() {
     return w;
   }
   const active = subs.filter(isActive);
-  const perMonth = active.reduce((a, s) => a + monthlyEq(s), 0);
+  const perMonth = active.reduce((a, s) => a + conv(s, monthlyEq(s)), 0);
   const mt = monthTotal(subs);
   const next = upcoming(active, 6);
 
   if (fam === "accessoryInline") {
-    text(w, next[0] ? `${next[0].s.name} ${eur(next[0].s.price)} · ${whenLabel(next[0].d)}` : `${eur(perMonth)} / mois`, 12, INK);
+    text(w, next[0] ? `${next[0].s.name} ${price(next[0].s)} · ${whenLabel(next[0].d)}` : `${eur(perMonth)} / mois`, 12, INK);
     return w;
   }
   if (fam === "accessoryCircular") {
@@ -136,7 +142,7 @@ async function build() {
   if (fam === "accessoryRectangular") {
     text(w, "Prochain prélèvement", 11, INK, "medium");
     if (next[0]) {
-      text(w, `${next[0].s.name} · ${eur(next[0].s.price)}`, 14, INK, "bold");
+      text(w, `${next[0].s.name} · ${price(next[0].s)}`, 14, INK, "bold");
       text(w, `${short(next[0].d)} (${whenLabel(next[0].d)})`, 11, INK);
     } else text(w, "Aucun", 14, INK, "bold");
     return w;
@@ -157,7 +163,7 @@ async function build() {
     if (next[0]) {
       text(w, "Prochain", 10, MUTED);
       text(w, next[0].s.name, 13, INK, "medium");
-      text(w, `${short(next[0].d)} · ${eur(next[0].s.price)}`, 11, MUTED);
+      text(w, `${short(next[0].d)} · ${price(next[0].s)}`, 11, MUTED);
     }
     return w;
   }
@@ -177,7 +183,7 @@ async function build() {
   for (const p of next.slice(0, rows)) { payRow(w, p, fam === "medium" ? 12 : 13); w.addSpacer(fam === "medium" ? 4 : 7); }
   if (fam !== "medium") {
     w.addSpacer();
-    const paid = subs.map((s) => ({ s, total: occurrences(s, new Date(1900, 0, 1), today()).length * s.price })).sort((x, y) => y.total - x.total);
+    const paid = subs.map((s) => ({ s, total: occurrences(s, new Date(1900, 0, 1), today()).length * conv(s, s.price) })).sort((x, y) => y.total - x.total);
     text(w, `Dépensé au total : ${eur(paid.reduce((t, x) => t + x.total, 0))}`, 11, MUTED, "medium");
   }
   return w;

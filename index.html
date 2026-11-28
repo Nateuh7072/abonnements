@@ -182,6 +182,10 @@ textarea { font-family: var(--f-num); font-size: 0.78rem; min-height: 90px; resi
 .suggest .n { font-weight: 600; }
 .suggest .c { font-size: 0.76rem; color: var(--muted); }
 .suggest .none { padding: 8px; font-size: 0.85rem; color: var(--muted); }
+.cur-chip { min-width: 40px; height: 40px; padding: 0 6px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-family: var(--f-display); font-weight: 700; font-size: 0.95rem; white-space: nowrap; }
+#fCurList { max-height: 300px; overflow-y: auto; }
+.suggest .code { font-family: var(--f-num); font-size: 0.8rem; font-weight: 600; color: var(--accent); min-width: 40px; }
+.approx { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -332,6 +336,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
         <div class="split"><span id="allS"></span></div>
       </div>
     </div>
+    <p class="hint" id="fxNote" hidden></p>
     <div class="panel">
       <div class="panel-head"><h2 id="chartTitle">Prélèvements par mois</h2><span class="label">mois en cours en couleur</span></div>
       <div class="chart-wrap" id="chart"></div>
@@ -390,9 +395,17 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
         </div>
         <div class="row2">
           <div class="field">
-            <label for="fPrice" id="fPriceLabel">Prix</label>
+            <label for="fPrice" id="fPriceLabel">Prix payé</label>
             <input id="fPrice" inputmode="decimal" required placeholder="9,99">
           </div>
+          <div class="field">
+            <label for="fCurSearch">Devise de l’abonnement</label>
+            <div class="namebox"><span class="cur-chip" id="fCurChip"></span><input id="fCurSearch" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fCurList" placeholder="Rechercher une devise"></div>
+            <ul class="suggest" id="fCurList" role="listbox" hidden></ul>
+          </div>
+        </div>
+        <small class="hint" id="fFxHint" hidden></small>
+        <div class="row2">
           <div class="field">
             <label for="fCycle">Fréquence</label>
             <select id="fCycle">
@@ -402,10 +415,10 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
               <option value="weekly">Hebdomadaire</option>
             </select>
           </div>
-        </div>
-        <div class="field">
-          <label for="fCat">Catégorie</label>
-          <select id="fCat"></select>
+          <div class="field">
+            <label for="fCat">Catégorie</label>
+            <select id="fCat"></select>
+          </div>
         </div>
         <div class="field">
           <label class="check" for="fTrial"><input type="checkbox" id="fTrial"> Période d’essai gratuite</label>
@@ -504,7 +517,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     </div>
     </div>
     </details>
-    <p class="hint" style="text-align:center">Subwise · version 3.2 · logos : Simple Icons (CC0) et versions redessinées</p>
+    <p class="hint" style="text-align:center">Subwise · version 3.3 · logos : Simple Icons (CC0) et versions redessinées · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener" style="color:inherit">Rates By Exchange Rate API</a></p>
   </section>
 </div>
 
@@ -564,6 +577,8 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
 
   // ================= état =================
   let subs = [];
+  let fxRates = null;     // taux de change du jour (base USD)
+  let formCurrency = "EUR"; // devise choisie dans le formulaire
   let settings = { currency: "EUR" };
   let view = firstOfMonth(new Date());
   let editingId = null;
@@ -608,7 +623,21 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
   const monthlyEq = (s) => s.cycle === "weekly" ? s.price * 52 / 12 : s.price / (CYCLE_MONTHS[s.cycle] || 1);
   const countUpTo = (s, d) => occurrences(s, EPOCH, d).length;
   const nextAfter = (s, d) => occurrences(s, d, new Date(d.getFullYear() + 2, d.getMonth(), d.getDate()))[0] || null;
-  const sumIn = (from, to) => subs.reduce((a, s) => a + occurrences(s, from, to).length * s.price, 0);
+  // Chaque abonnement a sa devise ; les totaux sont convertis dans la devise générale.
+  const fmtCache = {};
+  const fmtIn = (cur) => fmtCache[cur] || (fmtCache[cur] = makeFmt(cur));
+  const curOf = (s) => s.currency || settings.currency;
+  const priceOf = (s, amount = s.price) => fmtIn(curOf(s))(amount);
+  const isForeign = (s) => curOf(s) !== settings.currency;
+  function rate(from, to) {
+    if (from === to) return 1;
+    const r = fxRates && fxRates.rates; const a = r && r[from], b = r && r[to];
+    return a && b ? b / a : null;
+  }
+  const fx = (s) => rate(curOf(s), settings.currency);
+  const inMain = (s, amount = s.price) => { const r = fx(s); return r == null ? 0 : amount * r; };
+  const approx = (s, amount = s.price) => (isForeign(s) && fx(s) != null ? `≈ ${fmtMoney(amount * fx(s))}` : "");
+  const sumIn = (from, to) => subs.reduce((a, s) => a + inMain(s, occurrences(s, from, to).length * s.price), 0);
   const relDays = (n) => n === 0 ? "Aujourd’hui" : n === 1 ? "Demain" : n === -1 ? "Hier" : n > 0 ? `Dans ${n} jours` : `Il y a ${-n} jours`;
   const dateYear = (d) => `${shortFmt.format(d)} ${d.getFullYear()}`;
 
@@ -673,7 +702,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     return h("span", { class: cls, "aria-hidden": "true", style: `background:${(ic && ic.bg) || fallbackColor || "var(--c1)"}` }, letter);
   }
   const logoEl = (sub, size = "") => logoFromEntry(entryFor(sub), size, sub.name, colorOf(sub));
-  const cycleText = (s) => `${fmtMoney(s.price)} ${CYCLE_LABEL[s.cycle] || ""}`;
+  const cycleText = (s) => `${priceOf(s)} ${CYCLE_LABEL[s.cycle] || ""}`;
 
   // ================= navigation =================
   function currentTab() { const t = location.hash.slice(1); return TABS.includes(t) ? t : "resume"; }
@@ -696,7 +725,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       const end = parse(s.trialEnd), n = daysBetween(t, end);
       tr.append(h("div", { class: "trial" }, logoEl(s),
         h("div", { style: "min-width:0" }, h("div", { class: "t" }, `Essai gratuit ${s.name}`),
-          h("div", { class: "s" }, `Se termine le ${longFmt.format(end)}. Premier prélèvement : ${fmtMoney(s.price)}. Résiliez avant si vous ne voulez pas continuer.`)),
+          h("div", { class: "s" }, `Se termine le ${longFmt.format(end)}. Premier prélèvement : ${priceOf(s)}. Résiliez avant si vous ne voulez pas continuer.`)),
         h("div", { class: "days" }, n === 0 ? "Aujourd’hui" : n === 1 ? "Demain" : `J-${n}`)));
     });
 
@@ -720,7 +749,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
         h("div", { style: "min-width:0" },
           h("span", { class: "label" }, "Prochain prélèvement"),
           h("div", { class: "name" }, best.s.name),
-          h("div", { class: "meta" }, `${fmtMoney(best.s.price)} · ${longFmt.format(best.d)}`),
+          h("div", { class: "meta" }, `${priceOf(best.s)}${approx(best.s) ? " (" + approx(best.s) + ")" : ""} · ${longFmt.format(best.d)}`),
           sameDay.length ? h("div", { class: "meta" }, `Le même jour : ${sameDay.map((s) => s.name).join(", ")}`) : null),
         h("div", { class: "countdown" },
           n === 0 ? h("b", { class: "word" }, "Aujourd’hui")
@@ -743,16 +772,17 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     $("yMeter").style.width = yTotal ? (100 * yPaid / yTotal).toFixed(1) + "%" : "0";
     $("yPaid").textContent = `Payé ${fmtMoney(yPaid)}`;
     $("yLeft").textContent = `Reste ${fmtMoney(yTotal - yPaid)}`;
-    const avg = active.reduce((a, s) => a + monthlyEq(s), 0);
+    const avg = active.reduce((a, s) => a + inMain(s, monthlyEq(s)), 0);
     $("avg").textContent = fmtMoney(avg);
     $("avgS").textContent = `${active.length} actif${active.length > 1 ? "s" : ""} · ${fmtMoney(avg * 12)} par an`;
-    const all = subs.reduce((a, s) => a + countUpTo(s, t) * s.price, 0);
+    const all = subs.reduce((a, s) => a + inMain(s, countUpTo(s, t) * s.price), 0);
     const allPaid = subs.reduce((a, s) => a + countUpTo(s, t), 0);
     $("allTotal").textContent = fmtMoney(all);
     $("allS").textContent = `${allPaid} paiement${allPaid > 1 ? "s" : ""}`;
 
     renderChart(t);
     renderCategories(active, avg);
+    renderFxNote();
 
     // Prochains
     const ul = $("upcoming"); ul.replaceChildren();
@@ -765,14 +795,26 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       const n = daysBetween(t, p.d);
       ul.append(h("li", {}, logoEl(p.s),
         h("div", { style: "min-width:0" }, h("div", { class: "t" }, p.s.name), h("div", { class: "s" }, longFmt.format(p.d))),
-        h("div", { class: "r" }, h("span", { class: "num" }, fmtMoney(p.s.price)), h("span", { class: "pill" + (n <= 3 ? " soon" : "") }, n === 0 ? "Aujourd’hui" : n === 1 ? "Demain" : `J-${n}`))));
+        h("div", { class: "r" }, h("span", { class: "num" }, priceOf(p.s)), approx(p.s) ? h("span", { class: "approx" }, approx(p.s)) : null, h("span", { class: "pill" + (n <= 3 ? " soon" : "") }, n === 0 ? "Aujourd’hui" : n === 1 ? "Demain" : `J-${n}`))));
     }
+  }
+
+  function renderFxNote() {
+    const foreign = subs.filter(isForeign);
+    const note = $("fxNote");
+    if (!foreign.length) { note.hidden = true; return; }
+    const missing = [...new Set(foreign.filter((s) => fx(s) == null).map(curOf))];
+    const when = fxRates && fxRates.date ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" }).format(new Date(fxRates.date)) : "";
+    note.textContent = missing.length
+      ? (fxRates ? `Taux de change indisponible pour ${missing.join(", ")} : ces abonnements ne sont pas comptés dans les totaux.` : "Chargement des taux de change pour convertir les abonnements en devise étrangère…")
+      : `Totaux convertis en ${settings.currency} au taux du ${when} (≈). Chaque prix reste affiché dans sa devise.`;
+    note.hidden = false;
   }
 
   function renderCategories(active, total) {
     const ul = $("catbars"); ul.replaceChildren();
     const sums = new Map();
-    for (const s of active) { const c = catOf(s); sums.set(c.id, (sums.get(c.id) || 0) + monthlyEq(s)); }
+    for (const s of active) { const c = catOf(s); sums.set(c.id, (sums.get(c.id) || 0) + inMain(s, monthlyEq(s))); }
     const rows = [...sums.entries()].sort((a, b) => b[1] - a[1]);
     if (!rows.length) { ul.append(h("li", { class: "muted" }, "Aucun abonnement actif.")); return; }
     const max = rows[0][1];
@@ -839,7 +881,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       if (k === tIso) cls.push("today");
       if (list.length) cls.push("has");
       if (trialDays.has(k)) cls.push("trialend");
-      const total = list.reduce((a, s) => a + s.price, 0);
+      const total = list.reduce((a, s) => a + inMain(s), 0);
       const label = longFmt.format(d) + (list.length ? ` : ${list.length} prélèvement${list.length > 1 ? "s" : ""}, ${fmtMoney(total)}` : " : aucun prélèvement");
       cal.append(h("button", { type: "button", class: cls.join(" "), "aria-label": label, style: list.length ? `--tint:${colorOf(list[0])}` : null, onclick: () => openDay(d) },
         h("span", { class: "d" }, String(d.getDate())),
@@ -859,7 +901,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       ov.append(h("li", { class: isActive(s) ? "" : "ended", onclick: () => startEdit(s.id), title: "Modifier" }, logoEl(s),
         h("div", { style: "min-width:0" }, h("div", { class: "t" }, h("span", { class: "dotc", style: `background:${colorOf(s)}` }), s.name),
           h("div", { class: "s" }, isActive(s) ? (n ? `${cycleText(s)} · prochain ${shortFmt.format(n)}` : cycleText(s)) : `Résilié le ${dateYear(parse(s.end))}`)),
-        h("div", { class: "r" }, h("span", { class: "num" }, fmtMoney(c * s.price)),
+        h("div", { class: "r" }, h("span", { class: "num" }, priceOf(s, c * s.price)), approx(s, c * s.price) ? h("span", { class: "approx" }, approx(s, c * s.price)) : null,
           h("span", { class: "s" }, since ? `${c} paiement${c > 1 ? "s" : ""} depuis ${since.getFullYear()}` : ""))));
     }
   }
@@ -881,9 +923,9 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     if (!list.length) {
       body.append(h("p", { class: "muted", style: "margin:0" }, "Aucun prélèvement ce jour-là."));
       const nexts = subs.filter(isActive).map((s) => ({ s, n: nextAfter(s, d) })).filter((x) => x.n).sort((a, b) => a.n - b.n);
-      if (nexts[0]) body.append(h("p", { style: "margin:0" }, "Le suivant : ", h("strong", {}, nexts[0].s.name), ` le ${longFmt.format(nexts[0].n)} (${fmtMoney(nexts[0].s.price)}).`));
+      if (nexts[0]) body.append(h("p", { style: "margin:0" }, "Le suivant : ", h("strong", {}, nexts[0].s.name), ` le ${longFmt.format(nexts[0].n)} (${priceOf(nexts[0].s)}).`));
     } else {
-      if (list.length > 1) body.append(h("p", { style: "margin:0" }, `${list.length} prélèvements pour un total de `, h("strong", {}, fmtMoney(list.reduce((a, s) => a + s.price, 0))), "."));
+      if (list.length > 1) body.append(h("p", { style: "margin:0" }, `${list.length} prélèvements pour un total de `, h("strong", {}, fmtMoney(list.reduce((a, s) => a + inMain(s), 0))), "."));
       for (const s of list) {
         const paidAtDate = countUpTo(s, d) * s.price;
         const nextOne = nextAfter(s, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
@@ -891,11 +933,11 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
         body.append(h("div", { class: "daysub", style: `--tint:${colorOf(s)}` },
           h("div", { class: "daysub-top" }, logoEl(s),
             h("div", { style: "min-width:0" }, h("div", { class: "t" }, s.name), h("div", { class: "muted", style: "font-size:.85rem" }, `${CYCLE_NAME[s.cycle]} · ${catOf(s).name}`)),
-            h("div", { style: "text-align:right" }, h("div", { class: "num", style: "font-weight:600" }, fmtMoney(s.price)),
+            h("div", { style: "text-align:right" }, h("div", { class: "num", style: "font-weight:600" }, priceOf(s)), approx(s) ? h("div", { class: "approx" }, approx(s)) : null,
               h("span", { class: "pill" + (past ? " done" : isToday || n === 1 ? " soon" : "") }, past ? "Prélevé" : isToday ? "Aujourd’hui" : n === 1 ? "Demain" : `Dans ${n} j`))),
           h("dl", { class: "facts" },
-            h("div", {}, h("dt", {}, "Total payé à cette date"), h("dd", {}, fmtMoney(paidAtDate))),
-            h("div", {}, h("dt", {}, "Coût par an"), h("dd", {}, fmtMoney(monthlyEq(s) * 12))),
+            h("div", {}, h("dt", {}, "Total payé à cette date"), h("dd", {}, priceOf(s, paidAtDate))),
+            h("div", {}, h("dt", {}, "Coût par an"), h("dd", {}, priceOf(s, monthlyEq(s) * 12))),
             h("div", {}, h("dt", {}, "Abonné depuis"), h("dd", {}, dateYear(parse(s.start)))),
             h("div", {}, h("dt", {}, "Paiement suivant"), h("dd", {}, nextOne ? dateYear(nextOne) : "Aucun (résilié)")),
             h("div", {}, h("dt", {}, "Statut"), h("dd", {}, isActive(s) ? (inTrial(s) ? "En essai" : "Actif") : `Résilié le ${shortFmt.format(parse(s.end))}`))),
@@ -982,6 +1024,53 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
   });
   document.addEventListener("change", (e) => { if (e.target && e.target.name === "color") updatePreview(); });
 
+  // Devise de l'abonnement : recherche comme dans les Réglages
+  let curItems = [], curIndex = -1;
+  function currencyLabel(code) { const c = CURRENCIES.find((x) => x.code === code); return c ? `${c.name} (${code})` : code; }
+  function setFormCurrency(code) {
+    formCurrency = validCurrency(code) ? code : settings.currency;
+    $("fCurChip").textContent = symbolOf(formCurrency);
+    $("fCurSearch").value = currencyLabel(formCurrency);
+    $("fPriceLabel").textContent = `Prix payé (${symbolOf(formCurrency)})`;
+    updateFxHint();
+  }
+  function openCurList(q) {
+    const ul = $("fCurList"); ul.replaceChildren();
+    curItems = searchCurrencies(q).slice(0, 30); curIndex = -1;
+    if (!curItems.length) ul.append(h("li", { class: "none" }, `Aucune devise ne correspond à « ${q.trim()} ».`));
+    for (const c of curItems) {
+      ul.append(h("li", { role: "option" }, h("button", { type: "button", onmousedown: (ev) => ev.preventDefault(), onclick: () => pickCurrency(c.code) },
+        h("span", { class: "code" }, c.code),
+        h("span", { style: "min-width:0" }, h("div", { class: "n" }, `${c.name} · ${c.symbol}`), c.countries.length ? h("div", { class: "c" }, c.countries.slice(0, 4).join(", ")) : null))));
+    }
+    ul.hidden = false; $("fCurSearch").setAttribute("aria-expanded", "true");
+  }
+  function closeCurList() { $("fCurList").hidden = true; $("fCurSearch").setAttribute("aria-expanded", "false"); }
+  function pickCurrency(code) { setFormCurrency(code); closeCurList(); $("fPrice").focus(); }
+  $("fCurSearch").addEventListener("focus", () => { $("fCurSearch").select(); openCurList(""); });
+  $("fCurSearch").addEventListener("input", () => openCurList($("fCurSearch").value));
+  $("fCurSearch").addEventListener("blur", () => setTimeout(() => { closeCurList(); $("fCurSearch").value = currencyLabel(formCurrency); }, 120));
+  $("fCurSearch").addEventListener("keydown", (e) => {
+    if ($("fCurList").hidden || !curItems.length) return;
+    const btns = $("fCurList").querySelectorAll("button");
+    if (e.key === "ArrowDown") { e.preventDefault(); curIndex = (curIndex + 1) % curItems.length; }
+    else if (e.key === "ArrowUp") { e.preventDefault(); curIndex = (curIndex - 1 + curItems.length) % curItems.length; }
+    else if (e.key === "Enter") { e.preventDefault(); pickCurrency(curItems[Math.max(curIndex, 0)].code); return; }
+    else if (e.key === "Escape") { closeCurList(); return; }
+    else return;
+    btns.forEach((b, i) => b.classList.toggle("active", i === curIndex));
+  });
+  function updateFxHint() {
+    const hint = $("fFxHint");
+    if (formCurrency === settings.currency) { hint.hidden = true; return; }
+    const price = Number($("fPrice").value.replace(/\s/g, "").replace(",", "."));
+    const r = rate(formCurrency, settings.currency);
+    if (r == null) { hint.textContent = fxRates ? `Pas de taux de change pour ${formCurrency} : cet abonnement ne sera pas compté dans les totaux.` : "Chargement du taux de change…"; loadRates(); }
+    else hint.textContent = price > 0 ? `≈ ${fmtMoney(price * r)} au taux du jour. Les totaux seront convertis en ${settings.currency}.` : `Les totaux seront convertis en ${settings.currency} au taux du jour.`;
+    hint.hidden = false;
+  }
+  $("fPrice").addEventListener("input", updateFxHint);
+
   // Essai gratuit
   function syncTrialUi() {
     const on = $("fTrial").checked;
@@ -999,6 +1088,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     $("form").reset();
     $("fStart").value = iso(today());
     $("fCat").value = "other";
+    setFormCurrency(settings.currency);
     setColor(COLORS[subs.length % COLORS.length]);
     syncTrialUi();
     $("formTitle").textContent = "Nouvel abonnement";
@@ -1017,6 +1107,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     $("fPrice").value = String(s.price).replace(".", ",");
     $("fCycle").value = s.cycle;
     $("fCat").value = catOf(s).id;
+    setFormCurrency(curOf(s));
     $("fStart").value = s.start;
     $("fEnd").value = s.end || "";
     $("fTrial").checked = !!s.trialEnd; $("fTrialEnd").value = s.trialEnd || ""; syncTrialUi();
@@ -1047,7 +1138,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
     const wasEdit = !!editingId;
     const det = picked ? byId[picked] : detect(name);
     const sub = clean({ id: editingId || "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      name, price: Math.round(price * 100) / 100, cycle: $("fCycle").value, start, end, trialEnd,
+      name, price: Math.round(price * 100) / 100, currency: formCurrency, cycle: $("fCycle").value, start, end, trialEnd,
       category: $("fCat").value, color: getColor(), logo: det ? det.id : "", example: false });
     subs = subs.filter((x) => x.id !== sub.id).concat(sub);
     commit();
@@ -1183,12 +1274,13 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
   function chooseCurrency(code) {
     settings.currency = code; fmtMoney = makeFmt(code);
     $("curSearch").value = "";
+    if (!editingId && !$("fPrice").value) setFormCurrency(code); else updateFxHint();
     commit();
   }
   $("curSearch").addEventListener("input", renderCurrency);
 
   // ================= stockage + synchro =================
-  const LS = { data: "abonnements.v1", settings: "abonnements.settings", token: "abonnements.token", gist: "abonnements.gist" };
+  const LS = { data: "abonnements.v1", settings: "abonnements.settings", token: "abonnements.token", gist: "abonnements.gist", fx: "subwise.fx" };
   function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
   function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
   const isoOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
@@ -1199,15 +1291,46 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       cycle: CYCLE_LABEL[d.cycle] ? d.cycle : "monthly",
       start: isoOk(d.start) ? d.start : "", end: isoOk(d.end) ? d.end : "", trialEnd: isoOk(d.trialEnd) ? d.trialEnd : "",
       category: catById[d.category] ? d.category : (det ? det.cat : "other"),
+      currency: validCurrency(d.currency) ? d.currency : "",
       color: isHex(d.color) || COLORS.includes(d.color) ? d.color : "c1", logo, example: !!d.example };
   }
   function cleanSettings(s) { return { currency: validCurrency(s && s.currency) ? s.currency : "EUR" }; }
   function readLocal() {
     try { subs = (JSON.parse(lsGet(LS.data) || "[]") || []).map(clean).filter((s) => s.id); } catch { subs = []; }
     try { settings = cleanSettings(JSON.parse(lsGet(LS.settings) || "{}")); } catch { settings = cleanSettings({}); }
+    fillCurrencies();
+    try { const r = JSON.parse(lsGet(LS.fx) || "null"); if (r && r.rates) fxRates = r; } catch {}
+  }
+  // Les abonnements créés avant la v3.3 n'avaient pas de devise : ils prennent la devise générale.
+  function fillCurrencies() { for (const s of subs) if (!s.currency) s.currency = settings.currency; }
+
+  // Taux de change : ExchangeRate-API (gratuit, sans clé), une fois toutes les 12 h au plus.
+  let fxLoading = null;
+  function loadRates(force) {
+    if (fxLoading) return fxLoading;
+    const fresh = fxRates && fxRates.fetched && Date.now() - fxRates.fetched < 12 * 3600 * 1000;
+    if (fresh && !force) return Promise.resolve();
+    fxLoading = fetch("https://open.er-api.com/v6/latest/USD", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && d.result === "success" && d.rates) {
+          fxRates = { base: "USD", date: (d.time_last_update_unix || Date.now() / 1000) * 1000, fetched: Date.now(), rates: d.rates };
+          lsSet(LS.fx, JSON.stringify(fxRates));
+          renderAll(); updateFxHint();
+        }
+      })
+      .catch(() => {})
+      .finally(() => { fxLoading = null; });
+    return fxLoading;
   }
   const writeLocal = () => { lsSet(LS.data, JSON.stringify(subs)); lsSet(LS.settings, JSON.stringify(settings)); };
-  const payload = () => JSON.stringify({ version: 3, updated: new Date().toISOString(), settings, subs }, null, 1);
+  function ratesForWidgets() {
+    if (!fxRates) return undefined;
+    const used = new Set([settings.currency, ...subs.map(curOf)]);
+    const rates = {}; for (const c of used) if (fxRates.rates[c]) rates[c] = fxRates.rates[c];
+    return { base: "USD", date: fxRates.date, rates };
+  }
+  const payload = () => JSON.stringify({ version: 4, updated: new Date().toISOString(), settings, rates: ratesForWidgets(), subs }, null, 1);
 
   const gh = (path, opts = {}) => fetch("https://api.github.com" + path, {
     ...opts, cache: "no-store",
@@ -1228,6 +1351,8 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       const data = text ? JSON.parse(text) : {};
       subs = (data.subs || []).map(clean).filter((s) => s.id);
       if (data.settings) settings = cleanSettings(data.settings);
+      fillCurrencies();
+      if (!fxRates && data.rates && data.rates.rates) fxRates = { ...data.rates, fetched: 0 };
       fmtMoney = makeFmt(settings.currency);
       writeLocal(); renderAll(); showSyncState();
     } catch (e) {
@@ -1246,12 +1371,11 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       });
     }, 600);
   }
-  function commit() { writeLocal(); renderAll(); push(); }
+  function commit() { fillCurrencies(); writeLocal(); renderAll(); push(); }
 
   const sMsg = (ok, txt) => { $("sErr").hidden = ok; $("sOk").hidden = !ok; $(ok ? "sOk" : "sErr").textContent = txt; };
   function renderSettings() {
     renderCurrency();
-    $("fPriceLabel").textContent = `Prix payé (${currencySymbol()})`;
     if (document.activeElement !== $("sToken")) $("sToken").value = lsGet(LS.token) || "";
     if (document.activeElement !== $("sGist")) $("sGist").value = lsGet(LS.gist) || "";
     $("sDisconnect").hidden = !syncOn(); $("sPull").hidden = !syncOn();
@@ -1294,6 +1418,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
       const ids = new Set(inc.map((s) => s.id));
       subs = subs.filter((s) => !ids.has(s.id)).concat(inc);
       if (!Array.isArray(d) && d.settings) { settings = cleanSettings(d.settings); fmtMoney = makeFmt(settings.currency); }
+      fillCurrencies();
       commit(); $("ioMsg").textContent = `${inc.length} abonnement(s) importé(s).`;
     } catch { $("ioMsg").textContent = "Ce texte n’est pas une sauvegarde valide."; }
   });
@@ -1306,6 +1431,7 @@ dialog::backdrop { background: rgba(10, 14, 22, 0.45); }
   buildCurrencies();
   readLocal(); fmtMoney = makeFmt(settings.currency);
   resetForm(); renderAll(); showTab(); showSyncState(); pull();
+  if (subs.some(isForeign) || !fxRates) loadRates();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
 </script>

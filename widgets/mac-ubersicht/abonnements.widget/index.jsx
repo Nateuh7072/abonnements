@@ -35,6 +35,11 @@ export const command = `curl -s -H "Accept: application/vnd.github+json" https:/
 
 const COLORS = { c1: "#3446c9", c2: "#d0482f", c3: "#13896f", c4: "#b0791a", c5: "#8a3fb8", c6: "#2a7fb8" };
 const CYCLE_MONTHS = { monthly: 1, quarterly: 3, yearly: 12 };
+let RATES = null; // taux de change enregistrés par l'app (base USD)
+const curOf = (s) => s.currency || CURRENCY;
+const money = (n, cur) => { const c = cur || CURRENCY; try { return n.toLocaleString("fr-FR", { style: "currency", currency: c }); } catch (e) { return n.toFixed(2) + " " + c; } };
+const price = (s) => money(s.price, curOf(s));
+const conv = (s, amt) => { const c = curOf(s); if (c === CURRENCY) return amt; const a = RATES && RATES[c], b = RATES && RATES[CURRENCY]; return a && b ? amt * b / a : 0; };
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 let CURRENCY = "EUR";
 const eur = (n) => { try { return n.toLocaleString("fr-FR", { style: "currency", currency: CURRENCY }); } catch (e) { return n.toFixed(2) + " " + CURRENCY; } };
@@ -61,14 +66,14 @@ let last = null; // garde les dernières données si on est hors ligne
 
 export const render = ({ output }) => {
   let subs = null;
-  try { const d = JSON.parse(JSON.parse(output).files["abonnements.json"].content); subs = d.subs; last = subs; if (d.settings && d.settings.currency) CURRENCY = d.settings.currency; } catch (e) { subs = last; }
+  try { const d = JSON.parse(JSON.parse(output).files["abonnements.json"].content); subs = d.subs; last = subs; if (d.settings && d.settings.currency) CURRENCY = d.settings.currency; RATES = (d.rates && d.rates.rates) || RATES; } catch (e) { subs = last; }
   if (!subs) return <div><div className="head">Subwise</div><div className="muted">Données injoignables. Vérifiez GIST_ID et la connexion.</div></div>;
 
   const t = today();
   const first = new Date(t.getFullYear(), t.getMonth(), 1), lastDay = new Date(t.getFullYear(), t.getMonth() + 1, 0);
-  let month = 0; for (const s of subs) month += occurrences(s, first, lastDay).length * s.price;
+  let month = 0; for (const s of subs) month += occurrences(s, first, lastDay).length * conv(s, s.price);
   const active = subs.filter(isActive);
-  const perMonth = active.reduce((a, s) => a + monthlyEq(s), 0);
+  const perMonth = active.reduce((a, s) => a + conv(s, monthlyEq(s)), 0);
   const horizon = new Date(t.getFullYear() + 1, t.getMonth(), t.getDate());
   const next = active.flatMap((s) => occurrences(s, t, horizon).slice(0, 5).map((d) => ({ d, s }))).sort((a, b) => a.d - b.d).slice(0, 5);
   const monthName = t.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
@@ -85,7 +90,7 @@ export const render = ({ output }) => {
         <div className="row" key={i}>
           <i style={{ background: COLORS[p.s.color] || COLORS.c1 }} />
           <span className="n">{p.s.name}</span>
-          <span className="w">{p.d.getDate()} {MONTHS[p.d.getMonth()]} · {eur(p.s.price)}</span>
+          <span className="w">{p.d.getDate()} {MONTHS[p.d.getMonth()]} · {price(p.s)}</span>
         </div>
       ))}
     </div>
